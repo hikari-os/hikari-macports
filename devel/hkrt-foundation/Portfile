@@ -1,0 +1,79 @@
+# -*- coding: utf-8; mode: tcl; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- vim:fenc=utf-8:ft=tcl:et:sw=4:ts=4:sts=4
+
+PortSystem          1.0
+PortGroup           github 1.0
+PortGroup           xmake 1.0
+
+github.setup        hikari-os foundation 0.1.0 v
+github.tarball_from releases
+name                hkrt-foundation
+revision            0
+
+categories          devel
+license             {MPL-2 Apache-2}
+maintainers         nomaintainer
+
+description         Hikari OS foundation libraries: libbright, libhkdb, libhkmf and libhkl10n
+long_description    {*}${description}
+
+# Besides the source, each release carries:
+#   - ${crates}: every crates.io crate the build compiles, for --crate_dir, so
+#     the build never downloads anything;
+#   - ${l10n_data}.xz: libhkl10n's locale data (every CLDR locale), for
+#     --l10n_data. It only works with the ICU4X minor version the release's
+#     crates use, which the release guarantees.
+set crates          ${distname}-crates
+set l10n_data       hkl10n-data-${version}.hkdb
+
+use_xz              yes
+distfiles-append    ${crates}${extract.suffix} \
+                    ${l10n_data}.xz
+
+checksums           ${distname}${extract.suffix} \
+                    rmd160  b60405f5b8bc79a2004538a891ac94f9bd2fb62e \
+                    sha256  2d37f818112a8854c8afe939644a86080fc0a71265db51adf32825da7010cf9e \
+                    size    238348 \
+                    ${crates}${extract.suffix} \
+                    rmd160  57dd498d267cdbd681888ff2c9e20dadb9f1ca8a \
+                    sha256  01e3abdf0bb617d8b1a7b39d21ade5e23264f5d46d9c5b170279c18c744779ed \
+                    size    14207696 \
+                    ${l10n_data}.xz \
+                    rmd160  aa59e46611e6ad59954a1402c6c3fa7ee3d77d27 \
+                    sha256  0a17f4f80e67f55da1abe6d02d49ca33d0ace268804d8f872e7c0bcf46c03b32 \
+                    size    30100
+
+# The locale data is a plain .xz file, not a tarball: unpacked below.
+extract.only        ${distname}${extract.suffix} \
+                    ${crates}${extract.suffix}
+
+post-extract {
+    system -W ${workpath} "[findBinary xz ${portutil::autoconf::xz_path}] -dc \
+        [shellescape ${distpath}/${l10n_data}.xz] > [shellescape ${workpath}/${l10n_data}]"
+}
+
+# rustc only; the project doesn't use Cargo. It pins 1.100.1
+# (rust-toolchain.toml); MacPorts' newer rust is fine, nothing needs a nightly.
+depends_build-append \
+                    port:rust
+
+# Rust's std links -liconv, and with MacPorts' -L${prefix}/lib that is
+# MacPorts' libiconv (libhkfoundation links ${prefix}/lib/libiconv.2.dylib).
+depends_lib-append  port:libiconv
+
+# The crate packages are xmake packages, not system ones.
+xmake.policies
+
+configure.args-append \
+                    --prefix=${prefix} \
+                    --install_rpath=n \
+                    --crate_dir=${workpath}/${crates} \
+                    --l10n_data=${workpath}/${l10n_data}
+
+# The project's `xmake install -o` names a DESTDIR (the prefix was given at
+# configure time), not the install prefix the PortGroup assumes.
+destroot.post_args  -y -v -o ${destroot}
+
+test.run            yes
+test.cmd            ${prefix}/bin/xmake
+test.target         test
+test.env-append     XMAKE_COLORTERM=nocolor XMAKE_ROOT=y
