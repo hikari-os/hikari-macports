@@ -16,9 +16,11 @@
 #                       or builds them itself. Set to {} to allow that.
 #
 # Extra `xmake f` options go in configure.args, extra `xmake build` options in
-# build.args, and extra `xmake install` options in destroot.args, e.g.:
+# build.args, and extra `xmake install` options in destroot.args. build.target
+# names the xmake target(s) to build (default: xmake's default targets), e.g.:
 #
 #   configure.args-append   --with_foo=y
+#   build.target            mytool
 #
 # The compiler (also used as the linker), arch, deployment target and MacPorts' CFLAGS/CXXFLAGS/CPPFLAGS/LDFLAGS are passed
 # to xmake explicitly, so compiler selection and the usual flag options work.
@@ -47,7 +49,7 @@ default build.cmd           {${prefix}/bin/xmake}
 default build.pre_args      {build}
 default build.target        {}
 default build.jobs_arg      {}
-default build.post_args     {-y -v -j${build.jobs}}
+default build.post_args     {-y -v -j${build.jobs} ${build.target}}
 
 default destroot.cmd        {${prefix}/bin/xmake}
 default destroot.pre_args   {install}

@@ -10,11 +10,21 @@ name                hkrt-foundation
 revision            0
 
 categories          devel
-license             {MPL-2 Apache-2}
+# MPL-2.0, except the public headers: MIT or Apache-2.0, at your choice.
+license             MPL-2 {MIT Apache-2}
 maintainers         nomaintainer
 
 description         Hikari OS foundation libraries: libbright, libhkdb, libhkmf and libhkl10n
 long_description    {*}${description}
+
+# The hkdb command-line tool, built from the same source. foundation's own
+# install leaves its tools out, so the subport installs the binary itself.
+subport hkdb {
+    revision        0
+    license         MPL-2
+    description     Command-line tool for looking at and changing .hkdb files
+    long_description {*}${description}
+}
 
 # Besides the source, each release carries:
 #   - ${crates}: every crates.io crate the build compiles, for --crate_dir, so
@@ -22,12 +32,13 @@ long_description    {*}${description}
 #   - ${l10n_data}.xz: libhkl10n's locale data (every CLDR locale), for
 #     --l10n_data. It only works with the ICU4X minor version the release's
 #     crates use, which the release guarantees.
+# All three are checksummed here (for `port bump`); hkdb fetches only the
+# first two.
 set crates          ${distname}-crates
 set l10n_data       hkl10n-data-${version}.hkdb
 
 use_xz              yes
-distfiles-append    ${crates}${extract.suffix} \
-                    ${l10n_data}.xz
+distfiles-append    ${crates}${extract.suffix}
 
 checksums           ${distname}${extract.suffix} \
                     rmd160  b60405f5b8bc79a2004538a891ac94f9bd2fb62e \
@@ -41,15 +52,6 @@ checksums           ${distname}${extract.suffix} \
                     rmd160  aa59e46611e6ad59954a1402c6c3fa7ee3d77d27 \
                     sha256  0a17f4f80e67f55da1abe6d02d49ca33d0ace268804d8f872e7c0bcf46c03b32 \
                     size    30100
-
-# The locale data is a plain .xz file, not a tarball: unpacked below.
-extract.only        ${distname}${extract.suffix} \
-                    ${crates}${extract.suffix}
-
-post-extract {
-    system -W ${workpath} "[findBinary xz ${portutil::autoconf::xz_path}] -dc \
-        [shellescape ${distpath}/${l10n_data}.xz] > [shellescape ${workpath}/${l10n_data}]"
-}
 
 # rustc only; the project doesn't use Cargo. It pins 1.100.1
 # (rust-toolchain.toml); MacPorts' newer rust is fine, nothing needs a nightly.
@@ -66,14 +68,42 @@ xmake.policies
 configure.args-append \
                     --prefix=${prefix} \
                     --install_rpath=n \
-                    --crate_dir=${workpath}/${crates} \
-                    --l10n_data=${workpath}/${l10n_data}
+                    --crate_dir=${workpath}/${crates}
 
-# The project's `xmake install -o` names a DESTDIR (the prefix was given at
-# configure time), not the install prefix the PortGroup assumes.
-destroot.post_args  -y -v -o ${destroot}
+if {${subport} eq ${name}} {
+    distfiles-append    ${l10n_data}.xz
 
-test.run            yes
-test.cmd            ${prefix}/bin/xmake
-test.target         test
-test.env-append     XMAKE_COLORTERM=nocolor XMAKE_ROOT=y
+    # The locale data is a plain .xz file, not a tarball: unpacked below.
+    extract.only        ${distname}${extract.suffix} \
+                        ${crates}${extract.suffix}
+
+    post-extract {
+        system -W ${workpath} "[findBinary xz ${portutil::autoconf::xz_path}] -dc \
+            [shellescape ${distpath}/${l10n_data}.xz] > [shellescape ${workpath}/${l10n_data}]"
+    }
+
+    configure.args-append \
+                        --l10n_data=${workpath}/${l10n_data}
+
+    # The project's `xmake install -o` names a DESTDIR (the prefix was given
+    # at configure time), not the install prefix the PortGroup assumes.
+    destroot.post_args  -y -v -o ${destroot}
+
+    test.run            yes
+    test.cmd            ${prefix}/bin/xmake
+    test.target         test
+    test.env-append     XMAKE_COLORTERM=nocolor XMAKE_ROOT=y
+}
+
+subport hkdb {
+    # The target is hkdb-tool (hkdb is libhkdb); its binary is named hkdb.
+    build.target        hkdb-tool
+
+    destroot {
+        set tool ${worksrcpath}/target/xmake/macosx/${configure.build_arch}/[option xmake.mode]/hkdb
+        if {![file isfile ${tool}]} {
+            return -code error "hkdb was not built: no ${tool}"
+        }
+        xinstall -m 0755 ${tool} ${destroot}${prefix}/bin
+    }
+}
